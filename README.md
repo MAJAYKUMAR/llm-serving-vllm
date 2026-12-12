@@ -179,23 +179,50 @@ p95, output tokens/sec) over the Prometheus metrics on `/metrics`.
 
 ## Docker
 
+Multi-stage build (builder venv -> slim non-root runtime with a
+healthcheck):
+
 ```bash
 docker build -t llm-serving-vllm:latest .
 docker run --gpus all -p 8000:8000 llm-serving-vllm:latest
 ```
 
-For a GPU image, base the Dockerfile on `nvidia/cuda:12.4.1-runtime-ubuntu22.04`
-(see the comment at the top of `Dockerfile`).
+For a GPU image, swap the runtime base for a CUDA image (see the
+comment in `Dockerfile`); the builder stage stays the same.
 
 ## Kubernetes
+
+Raw manifests (Deployment with startup/readiness/liveness probes,
+non-root security context, ConfigMap-driven config, ClusterIP Service):
 
 ```bash
 kubectl apply -f k8s/
 kubectl port-forward svc/llm-serving 8000:80
 ```
 
-Uncomment the `nvidia.com/gpu` resource lines in `k8s/deployment.yaml`
-on a GPU node pool.
+Or Helm, which adds optional HPA and Prometheus ServiceMonitor:
+
+```bash
+helm install llm-serving ./helm/llm-serving-vllm \
+  --set model.name=Qwen/Qwen2.5-7B-Instruct \
+  --set gpu.count=1 \
+  --set serviceMonitor.enabled=true
+```
+
+## CI/CD
+
+GitHub Actions runs lint + tests and builds the Docker image on every
+push and PR. Pushing a `v*` tag publishes the image to GHCR
+(`ghcr.io/majaykumar/llm-serving-vllm`) with semver + `latest` tags.
+
+## Observability
+
+- **Logging** — structured `key=value` lines, one event per line, with
+  an `X-Request-ID` on every request (echoed or generated) so a slow
+  request can be traced end to end.
+- **Metrics** — Prometheus on `/metrics`: request counts by
+  endpoint/status, generation latency and time-to-first-token
+  histograms, tokens generated. Grafana dashboard in `monitoring/`.
 
 ## Load test
 
