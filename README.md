@@ -1,11 +1,15 @@
 # llm-serving-vllm
 
+[![CI](https://github.com/MAJAYKUMAR/llm-serving-vllm/actions/workflows/ci.yml/badge.svg)](https://github.com/MAJAYKUMAR/llm-serving-vllm/actions/workflows/ci.yml)
+
 Production-style LLM inference service: **FastAPI + vLLM**, packaged with
 Docker and Kubernetes manifests and instrumented with Prometheus metrics.
 
 It serves a small open instruction model
 ([Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct))
-through a clean HTTP API. Swap `MODEL_NAME` for any vLLM-supported model.
+through a clean HTTP API, with token streaming over Server-Sent Events
+and an OpenAI-compatible chat completions endpoint. Swap `MODEL_NAME`
+for any vLLM-supported model.
 
 ## Why
 
@@ -24,7 +28,8 @@ app/
                            registers error handlers (thin, no logic)
   __main__.py              `python -m app` entrypoint
   api/                     HTTP only: routes + Pydantic schemas
-    routes.py              /generate, /health, /metrics, /
+    routes.py              /generate, /generate/stream, /v1/chat/completions,
+                           /v1/models, /health, /metrics, /
     schemas.py             GenerateRequest/Response, HealthResponse,
                            ErrorResponse
   services/                business logic (no FastAPI, no vLLM)
@@ -54,6 +59,7 @@ app/
                            ▼
                     llm_requests_total
                     llm_generation_latency_seconds
+                    llm_ttft_seconds
                     llm_tokens_generated_total
 ```
 
@@ -127,6 +133,49 @@ Concurrent generations are capped at `MAX_CONCURRENT_REQUESTS`
 error code `server_busy`. Every response carries an `X-Request-ID`
 header (echoed when the client sends one) for tracing a request
 through the logs.
+
+## Streaming
+
+```bash
+curl -N -X POST http://localhost:8000/generate/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"Explain continuous batching.","max_tokens":128}'
+# data: {"text": "Continuous"}
+# data: {"text": " batching"}
+# ...
+# data: [DONE]
+```
+
+Streaming runs on vLLM's async engine; the plain `/generate` endpoint
+collects the same stream, so there is one engine and one copy of the
+model in GPU memory.
+
+## OpenAI-compatible endpoint
+
+`POST /v1/chat/completions` accepts the usual OpenAI request shape
+(`messages`, `max_tokens`, `temperature`, `top_p`, `stream`) and
+returns `chat.completion` / `chat.completion.chunk` payloads, so
+existing OpenAI clients can point at this service. `GET /v1/models`
+lists the served model. Messages are flattened to a plain prompt — no
+chat template is applied.
+
+## Benchmark
+
+```bash
+python scripts/benchmark.py --url http://localhost:8000 \
+    --requests 50 --concurrency 5 --max-tokens 128
+```
+
+Reports time-to-first-token (p50/p95), total latency, request
+throughput, and approximate output tokens/sec. Run it against a
+GPU-backed server; numbers from a CPU-only or stub setup say nothing
+about the model.
+
+## Monitoring
+
+`monitoring/grafana-dashboard.json` is an importable Grafana dashboard
+(request rate by status, generation latency p95, time-to-first-token
+p95, output tokens/sec) over the Prometheus metrics on `/metrics`.
 
 ## Docker
 
