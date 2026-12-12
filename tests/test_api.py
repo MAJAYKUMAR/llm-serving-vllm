@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app.api.schemas import GenerateRequest
 from app.core.config import Settings
 from app.core.errors import ServerBusyError
-from app.infrastructure.vllm_engine import GenerationResult, ModelEngine
+from app.infrastructure.vllm_engine import GenerationResult, ModelEngine, StreamChunk
 from app.main import app
 from app.services.generation import GenerationService
 
@@ -284,3 +284,70 @@ def test_prompt_limit_from_env(monkeypatch):
     assert resp.status_code == 422
     resp = client.post("/generate", json={"prompt": "short"})
     assert resp.status_code == 503  # passes validation, no model loaded
+
+
+class StreamingStubEngine(StubEngine):
+    async def stream(self, prompt, max_tokens, temperature, top_p):
+        yield StreamChunk(text="stub ")
+        yield StreamChunk(text="reply", prompt_tokens=3, generated_tokens=2, finished=True)
+
+
+def test_generate_stream_sse(monkeypatch):
+    service = GenerationService(StreamingStubEngine(), Settings.from_env())
+    monkeypatch.setattr(app.state, "generation_service", service)
+    resp = client.post("/generate/stream", json={"prompt": "Hello"})
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/event-stream")
+    assert '"text": "stub "' in resp.text
+    assert '"text": "reply"' in resp.text
+    assert resp.text.rstrip().endswith("data: [DONE]")
+
+
+def test_generate_stream_without_model_is_503():
+    resp = client.post("/generate/stream", json={"prompt": "Hello"})
+    assert resp.status_code == 503
+
+
+def test_openai_models_and_chat_completion(monkeypatch):
+    service = GenerationService(StreamingStubEngine(), Settings.from_env())
+    monkeypatch.setattr(app.state, "generation_service", service)
+
+    models = client.get("/v1/models")
+    assert models.status_code == 200
+    assert models.json()["data"][0]["id"] == "stub-model"
+
+    resp = client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "Hi"}]},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["object"] == "chat.completion"
+    assert body["choices"][0]["message"]["content"] == "stub reply"
+    assert body["usage"]["total_tokens"] == 5
+
+
+def test_openai_chat_completion_streaming(monkeypatch):
+    service = GenerationService(StreamingStubEngine(), Settings.from_env())
+    monkeypatch.setattr(app.state, "generation_service", service)
+    resp = client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "Hi"}], "stream": True},
+    )
+    assert resp.status_code == 200
+    assert "chat.completion.chunk" in resp.text
+    assert resp.text.rstrip().endswith("data: [DONE]")
+
+
+def test_benchmark_helpers():
+    import importlib.util
+    import pathlib
+
+    spec = importlib.util.spec_from_file_location(
+        "benchmark", pathlib.Path(__file__).parent.parent / "scripts" / "benchmark.py"
+    )
+    bench = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bench)
+    assert bench.parse_sse_delta('data: {"text": "hi"}') == "hi"
+    assert bench.parse_sse_delta("data: [DONE]") is None
+    assert bench.percentile([1.0, 2.0, 3.0, 4.0], 50) == 3.0

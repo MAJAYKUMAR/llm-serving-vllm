@@ -14,14 +14,15 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import AsyncIterator
 from contextvars import ContextVar
 
 from app.api.schemas import GenerateRequest, GenerateResponse, HealthResponse
 from app.core.config import Settings
 from app.core.errors import GenerationError, ModelNotLoadedError, ServerBusyError
 from app.core.logging import get_logger
-from app.core.metrics import GENERATION_LATENCY, REQUESTS_TOTAL, TOKENS_GENERATED
-from app.infrastructure.vllm_engine import GenerationResult, ModelEngine
+from app.core.metrics import GENERATION_LATENCY, REQUESTS_TOTAL, TOKENS_GENERATED, TTFT
+from app.infrastructure.vllm_engine import GenerationResult, ModelEngine, StreamChunk
 
 logger = get_logger(__name__)
 
@@ -124,5 +125,40 @@ class GenerationService:
                 generated_tokens=result.generated_tokens,
                 latency_seconds=result.latency_seconds,
             )
+        finally:
+            self._inflight.release()
+
+
+    async def stream(self, request: GenerateRequest) -> AsyncIterator[StreamChunk]:
+        """Stream a completion, holding a concurrency slot for its duration."""
+        max_tokens = request.max_tokens or self.settings.max_tokens_default
+        if not self._inflight.acquire(blocking=False):
+            REQUESTS_TOTAL.labels(endpoint="/generate/stream", status="busy").inc()
+            raise ServerBusyError("Server is busy, please try again later.")
+        start = time.monotonic()
+        generated = 0
+        first_token_seen = False
+        try:
+            async for chunk in self.engine.stream(
+                prompt=request.prompt,
+                max_tokens=max_tokens,
+                temperature=request.temperature,
+                top_p=request.top_p,
+            ):
+                if chunk.text and not first_token_seen:
+                    TTFT.observe(time.monotonic() - start)
+                    first_token_seen = True
+                generated = chunk.generated_tokens or generated
+                yield chunk
+        except ModelNotLoadedError:
+            REQUESTS_TOTAL.labels(endpoint="/generate/stream", status="unavailable").inc()
+            raise
+        except GenerationError:
+            REQUESTS_TOTAL.labels(endpoint="/generate/stream", status="error").inc()
+            raise
+        else:
+            GENERATION_LATENCY.observe(time.monotonic() - start)
+            REQUESTS_TOTAL.labels(endpoint="/generate/stream", status="success").inc()
+            TOKENS_GENERATED.inc(generated)
         finally:
             self._inflight.release()
