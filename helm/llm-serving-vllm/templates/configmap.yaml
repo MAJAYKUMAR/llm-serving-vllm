@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    {{- include "llm-serving-vllm.labels" . | nindent 4 }}
+data:
+  MODEL_NAME: {{ .Values.model.name | quote }}
+  LOAD_MODEL_ON_STARTUP: {{ ternary "1" "0" .Values.model.loadOnStartup | quote }}
+  MAX_TOKENS: {{ .Values.config.maxTokens | quote }}
+  MAX_CONCURRENT_REQUESTS: {{ .Values.config.maxConcurrentRequests | quote }}
+  MAX_PROMPT_CHARS: {{ .Values.config.maxPromptChars | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}

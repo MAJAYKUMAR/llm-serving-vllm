@@ -1,0 +1,48 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/majaykumar/llm-serving-vllm
+  tag: latest
+  pullPolicy: IfNotPresent
+
+model:
+  name: Qwen/Qwen2.5-0.5B-Instruct
+  loadOnStartup: true
+
+config:
+  maxTokens: 256
+  maxConcurrentRequests: 8
+  maxPromptChars: 4096
+  logLevel: INFO
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+resources:
+  requests:
+    cpu: "2"
+    memory: 8Gi
+  limits:
+    cpu: "4"
+    memory: 16Gi
+
+# Set to 1 (or more) on GPU node pools, with matching nodeSelector/tolerations.
+gpu:
+  count: 0
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+
+# Requires the Prometheus Operator CRDs.
+serviceMonitor:
+  enabled: false
+  interval: 30s
