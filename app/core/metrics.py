@@ -23,3 +23,9 @@ TOKENS_GENERATED = Counter(
     "llm_tokens_generated_total",
     "Total tokens generated",
 )
+
+TTFT = Histogram(
+    "llm_ttft_seconds",
+    "Time to first streamed token",
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
+)
