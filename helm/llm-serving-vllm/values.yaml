@@ -46,3 +46,14 @@ autoscaling:
 serviceMonitor:
   enabled: false
   interval: 30s
+
+ingress:
+  enabled: false
+  className: nginx
+  host: llm.example.com
+  clusterIssuer: letsencrypt-prod
+
+# Name of an existing Secret holding API_KEYS. Create it out of band
+# (kubectl create secret generic ... --from-literal=API_KEYS=...);
+# never put real keys in values.yaml.
+apiKeysSecret: ""

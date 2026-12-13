@@ -28,6 +28,9 @@ spec:
           envFrom:
             - configMapRef:
                 name: llm-serving-config
+            - secretRef:
+                name: llm-serving-secrets
+                optional: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
