@@ -24,6 +24,7 @@ from app.api.schemas import ErrorResponse
 from app.core.config import Settings
 from app.core.errors import ServiceError
 from app.core.logging import configure_logging, get_logger
+from app.core.security import install_security
 from app.infrastructure.vllm_engine import ModelEngine
 from app.services.generation import GenerationService, request_id_var
 
@@ -84,6 +85,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.generation_service = service
     app.add_exception_handler(ServiceError, _service_error_handler)
     app.add_exception_handler(Exception, _unhandled_error_handler)
+
+    install_security(app)
 
     @app.middleware("http")
     async def _request_id_middleware(request: Request, call_next):

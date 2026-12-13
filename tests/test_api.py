@@ -351,3 +351,21 @@ def test_benchmark_helpers():
     assert bench.parse_sse_delta('data: {"text": "hi"}') == "hi"
     assert bench.parse_sse_delta("data: [DONE]") is None
     assert bench.percentile([1.0, 2.0, 3.0, 4.0], 50) == 3.0
+
+
+def test_api_key_auth_and_rate_limit(monkeypatch):
+    from app.main import create_app
+
+    monkeypatch.setenv("API_KEYS", "secret-key")
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "2")
+    secured = TestClient(create_app())
+
+    assert secured.get("/health").status_code == 200  # probes stay open
+    assert secured.post("/generate", json={"prompt": "hi"}).status_code == 401
+    headers = {"X-API-Key": "secret-key"}
+    # Authenticated requests reach the service (503: no model loaded here).
+    assert secured.post("/generate", json={"prompt": "hi"}, headers=headers).status_code == 503
+    assert secured.post("/generate", json={"prompt": "hi"}, headers=headers).status_code == 503
+    limited = secured.post("/generate", json={"prompt": "hi"}, headers=headers)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "60"
