@@ -1,0 +1,4 @@
+# Trivy loads this file automatically from the repository root.
+# The YAML ignore file carries path-scoped, expiring suppressions;
+# without this pointer Trivy only reads a plain .trivyignore.
+ignorefile: .trivyignore.yaml
