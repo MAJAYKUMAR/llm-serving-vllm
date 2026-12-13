@@ -1,0 +1,14 @@
+# Path-scoped suppressions only. The scan gate itself (CRITICAL,HIGH,
+# ignore-unfixed, exit-code 1) is unchanged in .github/workflows/ci.yml.
+secrets:
+  # False positive: the anthropic SDK (a vLLM transitive dependency)
+  # documents GCP service-account fields with placeholder examples in
+  # docstrings under site-packages/anthropic. No real credential is
+  # present. Scoped to that package path so a genuine GCP key anywhere
+  # else in the image still fails the scan.
+  - id: gcp-service-account
+    paths:
+      - "opt/venv/lib/python3.12/site-packages/anthropic/**"
+      - "/opt/venv/lib/python3.12/site-packages/anthropic/**"
+    statement: "Placeholder examples in anthropic SDK docstrings, not a real GCP credential"
+    expired_at: 2027-06-01
