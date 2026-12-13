@@ -25,6 +25,7 @@ from app.core.config import Settings
 from app.core.errors import ServiceError
 from app.core.logging import configure_logging, get_logger
 from app.core.security import install_security
+from app.core.tracing import install_tracing
 from app.infrastructure.vllm_engine import ModelEngine
 from app.services.generation import GenerationService, request_id_var
 
@@ -87,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(Exception, _unhandled_error_handler)
 
     install_security(app)
+    install_tracing(app, "llm-serving")
 
     @app.middleware("http")
     async def _request_id_middleware(request: Request, call_next):
