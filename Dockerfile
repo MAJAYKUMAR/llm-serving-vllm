@@ -27,11 +27,14 @@ ENV PATH="/opt/venv/bin:$PATH" \
 
 # The python:3.12-slim tag lags Debian security updates; upgrade the
 # base OS packages (glibc/openssl/zstd) so fixed HIGH CVEs do not ship,
-# and keep the system setuptools past CVE-2025-47273 (fixed in 78.1.1).
+# and keep setuptools past CVE-2025-47273 (fixed in 78.1.1): upgrade
+# the installed copy and drop ensurepip, whose bundled setuptools
+# 70.3.0 wheel Trivy still flags. The runtime never creates venvs.
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
     && /usr/local/bin/python -m pip install --no-cache-dir --upgrade "setuptools>=78.1.1" \
+    && rm -rf /usr/local/lib/python3.12/ensurepip \
     && groupadd --system app && useradd --system --gid app --home /srv app
 WORKDIR /srv
 
