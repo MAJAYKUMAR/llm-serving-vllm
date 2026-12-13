@@ -41,6 +41,15 @@ WORKDIR /srv
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app app/ ./app/
 
+# pip is a build-time tool; the runtime never installs packages.
+# Removing it also drops pip's vendored pkg_resources, whose
+# vendor.txt pins setuptools 70.3.0 (CVE-2025-47273) and which
+# Trivy flags even though installed setuptools is patched.
+RUN rm -rf /opt/venv/lib/python3.12/site-packages/pip \
+        /opt/venv/lib/python3.12/site-packages/pip-*.dist-info \
+        /usr/local/lib/python3.12/site-packages/pip \
+        /usr/local/lib/python3.12/site-packages/pip-*.dist-info
+
 USER app
 EXPOSE 8000
 
