@@ -250,6 +250,14 @@ with a clean error body), plus config-from-env and the service layer
 against a stub engine. Lint with `ruff check .`.
 
 
+
+Alert rules live in `monitoring/alert-rules.yaml` (error rate, p95
+latency, service down) and ship as a PrometheusRule for the
+Prometheus Operator (`k8s/prometheusrule.yaml`, or Helm
+`prometheusRule.enabled=true`). Set `OTEL_EXPORTER_OTLP_ENDPOINT`
+to enable OpenTelemetry tracing to an OTLP collector; without it,
+tracing is off and request IDs in logs are the correlation key.
+
 ## Security
 
 Set `API_KEYS` (comma-separated) to require an `X-API-Key` header or

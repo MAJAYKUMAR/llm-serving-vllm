@@ -57,3 +57,7 @@ ingress:
 # (kubectl create secret generic ... --from-literal=API_KEYS=...);
 # never put real keys in values.yaml.
 apiKeysSecret: ""
+
+prometheusRule:
+  enabled: false
+  release: kube-prometheus-stack
